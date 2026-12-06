@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로또 조합 생성기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 친근하지만 정직한 도구, 숫자가 주인공
+   IDEA: 판매점의 로또 용지(OMR 마킹지)와 추첨 공
+   PICTURE: 45칸 마킹 용지 자체가 그림, 결과는 공 색깔 그대로
+   COLOUR and TYPE: 흰 바탕, 용지 분홍빨강 #d6336c 한 가지 강조, 공 색은 공식 5색, Gothic A1
+   LAYOUT: 위 용지와 설정, 아래 결과 목록, 600px 이하에선 세로 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121417);--ink:light-dark(#1b1d21,#eceef1);--mut:light-dark(#6b7078,#9aa0a8);--line:light-dark(#f0c6d4,#4a2a36);--slip:light-dark(#fff5f8,#1c1418);--acc:light-dark(#d6336c,#ff6b9a);--card:light-dark(#f7f7f9,#1b1e22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gothic A1","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4.5vw,44px);line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--mut);margin:0 0 20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.slip{background:var(--slip);border:2px solid var(--line);border-radius:14px;padding:16px}
+.slip h2,.panel h2{font-size:17px;margin:0 0 10px;font-weight:800}
+.mode{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.mode button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+.mode button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+@media(max-width:420px){.board{gap:4px}}
+.cell{position:relative;aspect-ratio:1/1.08;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;line-height:1.1}
+.cell b{font-size:clamp(15px,3.6vw,20px);font-weight:800}
+.cell small{font-size:11px;color:var(--mut);margin-top:2px}
+.cell .heat{position:absolute;left:5px;right:5px;bottom:4px;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.cell .heat i{display:block;height:100%;background:var(--acc);opacity:.7}
+.cell.ex{background:light-dark(#2b2d31,#000);border-color:transparent;color:#888}
+.cell.ex b{text-decoration:line-through}
+.cell.fx{background:var(--acc);border-color:var(--acc);color:#fff}
+.cell.fx small{color:#ffe3ec}
+.cell.ex .heat,.cell.fx .heat{opacity:.3}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tools .btn{font-size:14px;min-height:40px;padding:0 12px}
+.panel{display:grid;gap:16px}
+.box{background:var(--card);border-radius:14px;padding:16px}
+.stat{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:4px 0}
+.stat strong{font-variant-numeric:tabular-nums}
+.cnt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cnt input{width:90px;font:inherit;font-size:18px;font-weight:800;text-align:center;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.chip{font:inherit;font-size:14px;min-height:40px;min-width:48px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.opt{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin-top:10px;cursor:pointer}
+.opt input{width:20px;height:20px;margin-top:2px;accent-color:var(--acc);flex:none}
+.opt small{display:block;color:var(--mut);font-size:13px}
+.go{width:100%;min-height:56px;border:0;border-radius:14px;background:var(--acc);color:#fff;font:inherit;font-size:19px;font-weight:800;cursor:pointer}
+.go:active{transform:translateY(1px)}
+.hint{font-size:13px;color:var(--mut);margin:-4px 0 10px}.autob{border-color:var(--acc);color:var(--acc)}
+.msg{font-size:14px;color:var(--acc);min-height:1.2em;margin:8px 0 0}
+.note{font-size:13px;color:var(--mut);line-height:1.6;border-left:3px solid var(--line);padding-left:12px}
+.res-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.res-head h2{margin:0;font-size:22px}
+ol.res{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:10px}
+ol.res li{background:var(--card);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;animation:pop .35s ease both}
+.idx{font-weight:800;color:var(--acc);font-size:15px;grid-row:span 2}
+.balls{display:flex;gap:6px;flex-wrap:wrap}
+.ball{width:clamp(36px,9vw,42px);height:clamp(36px,9vw,42px);border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:clamp(15px,3.8vw,17px);color:#fff;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.55),transparent 42%),var(--c);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18);text-shadow:0 1px 1px rgba(0,0,0,.3)}
+.ball.fx{outline:2.5px solid var(--acc);outline-offset:2px}
+.meta{font-size:12.5px;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap}
+.meta span{white-space:nowrap}
+.empty{color:var(--mut);background:var(--card);border-radius:14px;padding:28px;text-align:center}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){ol.res li{animation:none}}
+</style>
+</head>
+<body>
+<main class="band">
+<h1>로또 6/45 조합 생성기</h1>
+<p class="sub">제외할 번호를 누르고 조합 개수를 정한 뒤 생성을 누르세요. 숫자 아래 작은 수는 1~1253회 본번호 출현 횟수입니다.</p>
+
+<div class="grid2">
+<section class="slip" aria-label="번호 선택 용지">
+  <h2>번호 선택</h2>
+  <div class="mode" role="group" aria-label="선택 모드">
+    <button id="mEx" aria-pressed="true">제외수 고르기</button>
+    <button id="mFx" aria-pressed="false">고정수 고르기 (선택)</button>
+  </div>
+  <div class="board" id="board"></div>
+  <div class="legend"><span style="--c:#2b2d31">제외수</span><span style="--c:var(--acc)">고정수 (모든 조합에 포함)</span><span style="--c:var(--acc);opacity:.7">막대: 출현 빈도</span></div>
+  <div class="tools">
+    <button class="btn" id="clrEx">제외수 지우기</button>
+    <button class="btn" id="clrFx">고정수 지우기</button>
+    <button class="btn" id="coldEx">적게 나온 5개 제외</button>
+    <button class="btn" id="lastEx">지난 1253회 번호 제외</button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="box">
+    <div class="stat"><span>제외수</span><strong id="sEx">0개</strong></div>
+    <div class="stat"><span>고정수</span><strong id="sFx">0개</strong></div>
+    <div class="stat"><span>사용 가능한 번호</span><strong id="sPool">45개</strong></div>
+  </div>
+  <div class="box">
+    <h2>조합 개수</h2>
+    <div class="cnt">
+      <button class="chip" id="minus" aria-label="하나 줄이기">−</button>
+      <input id="count" type="number" inputmode="numeric" min="1" max="100" value="5" aria-label="조합 개수">
+      <button class="chip" id="plus" aria-label="하나 늘리기">+</button>
+      <button class="chip" data-n="5">5</button><button class="chip" data-n="10">10</button><button class="chip" data-n="20">20</button>
+    </div>
+    <label class="opt"><input type="checkbox" id="oFreq" checked><span>출현 빈도 가중치<small>과거에 자주 나온 번호를 조금 더 자주 뽑습니다</small></span></label>
+    <label class="opt"><input type="checkbox" id="oFilt" checked><span>당첨 패턴 필터<small>합계 100~175, 홀짝·저고 2:4~4:2, 3연번 이상 제외, 같은 번호대·끝수 4개 이상 제외</small></span></label>
+    <label class="opt"><input type="checkbox" id="oDiv" checked><span>조합끼리 겹침 줄이기<small>두 조합이 4개 이상 같은 번호를 공유하지 않게 합니다</small></span></label>
+  </div>
+  <button class="go" id="go">조합 생성하기</button>
+  <div class="box auto">
+    <h2>원터치 자동 생성</h2>
+    <p class="hint">번호판 선택과 상관없이 1~45 전체에서 빈도 가중치와 패턴 필터를 적용해 바로 만들어 줍니다.</p>
+    <div class="cnt"><button class="btn autob" data-a="1">1개</button><button class="btn autob" data-a="5">5개</button><button class="btn autob" data-a="10">10개</button><button class="btn autob" data-a="20">20개</button></div>
+  </div>
+  <p class="msg" id="msg" role="status"></p>
+</section>
+</div>
+</main>
+
+<section class="band" style="padding-top:0">
+  <div class="res-head"><h2 id="resTitle">생성된 조합</h2><div class="tools" style="margin:0"><button class="btn" id="copy">전체 복사</button></div></div>
+  <div id="out"><div class="empty">아직 생성된 조합이 없습니다. 위에서 생성하기를 눌러 주세요.</div></div>
+  <p class="note" style="margin-top:22px">꼭 알아 두세요: 로또 6/45는 매 회 독립적인 무작위 추첨이라 어떤 6개 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 이 생성기의 빈도 가중치와 패턴 필터는 과거 당첨번호에서 흔히 보인 모양을 따르는 통계적 참고 방법일 뿐, 실제 당첨 확률을 높이지는 않습니다. 다만 남들이 잘 고르는 생일 번호(1~31)나 연번에 몰리지 않게 하면, 당첨될 경우 나눠 갖는 사람이 적을 가능성은 있습니다. 출현 횟수 출처: 로또타파 번호별 통계(1~1252회) + 1253회 당첨번호(6, 12, 16, 20, 32, 41).</p>
+</section>
+
+<script>
+{
+const FREQ=[173,158,172,164,155,166,171,159,138,163,169,180,184,174,170,173,172,183,173,173,168,148,151,169,155,166,185,161,156,159,171,147,175,188,164,166,173,175,168,174,151,161,167,167,177];
+const LAST=[6,12,16,20,32,41];
+[6,12,16,20,32,41].forEach(n=>FREQ[n-1]++);
+const MAXF=Math.max(...FREQ),MINF=Math.min(...FREQ);
+const col=n=>n<=10?'#f2b705':n<=20?'#1f7ae0':n<=30?'#e0413a':n<=40?'#7a7f87':'#2fa84f';
+const $=id=>document.getElementById(id);
+let ex=new Set(),fx=new Set(),mode='ex',last=[];
+try{const s=JSON.parse(localStorage.getItem('lotto645')||'{}');(s.ex||[]).forEach(n=>ex.add(n));(s.fx||[]).forEach(n=>fx.add(n));if(s.c)$('count').value=s.c;['oFreq','oFilt','oDiv'].forEach(k=>{if(k in (s.o||{}))$(k).checked=s.o[k]})}catch(e){}
+const save=()=>{try{localStorage.setItem('lotto645',JSON.stringify({ex:[...ex],fx:[...fx],c:+$('count').value,o:{oFreq:$('oFreq').checked,oFilt:$('oFilt').checked,oDiv:$('oDiv').checked}}))}catch(e){}};
+
+const board=$('board');
+board.innerHTML=Array.from({length:45},(_,i)=>{const n=i+1,p=Math.round((FREQ[i]-MINF)/(MAXF-MINF)*100);return `<button class="cell" data-n="${n}" aria-pressed="false" aria-label="${n}번, ${FREQ[i]}회 출현"><b>${n}</b><small>${FREQ[i]}회</small><span class="heat"><i style="width:${Math.max(6,p)}%"></i></span></button>`}).join('');
+function paint(){
+  board.querySelectorAll('.cell').forEach(c=>{const n=+c.dataset.n;c.classList.toggle('ex',ex.has(n));c.classList.toggle('fx',fx.has(n));c.setAttribute('aria-pressed',ex.has(n)||fx.has(n))});
+  $('sEx').textContent=ex.size+'개';$('sFx').textContent=fx.size+'개';$('sPool').textContent=(45-ex.size)+'개';save();
+}
+board.addEventListener('click',e=>{const c=e.target.closest('.cell');if(!c)return;const n=+c.dataset.n;
+  if(mode==='ex'){fx.delete(n);ex.has(n)?ex.delete(n):ex.add(n)}
+  else{ex.delete(n);if(fx.has(n))fx.delete(n);else if(fx.size<5)fx.add(n);else{$('msg').textContent='고정수는 최대 5개까지 고를 수 있습니다.';return}}
+  $('msg').textContent='';paint()});
+const setMode=m=>{mode=m;$('mEx').setAttribute('aria-pressed',m==='ex');$('mFx').setAttribute('aria-pressed',m==='fx')};
+$('mEx').onclick=()=>setMode('ex');$('mFx').onclick=()=>setMode('fx');
+$('clrEx').onclick=()=>{ex.clear();paint()};$('clrFx').onclick=()=>{fx.clear();paint()};
+$('coldEx').onclick=()=>{const order=FREQ.map((f,i)=>[f,i+1]).sort((a,b)=>a[0]-b[0]);let k=0;for(const[,n]of order){if(k>=5)break;if(!fx.has(n)){ex.add(n);k++}}paint()};
+$('lastEx').onclick=()=>{LAST.forEach(n=>{if(!fx.has(n))ex.add(n)});paint()};
+const clampC=v=>Math.min(100,Math.max(1,Math.round(+v||1)));
+$('minus').onclick=()=>{$('count').value=clampC(+$('count').value-1);save()};
+$('plus').onclick=()=>{$('count').value=clampC(+$('count').value+1);save()};
+document.querySelectorAll('[data-n].chip').forEach(b=>b.onclick=()=>{$('count').value=b.dataset.n;save()});
+$('count').onchange=()=>{$('count').value=clampC($('count').value);save()};
+['oFreq','oFilt','oDiv'].forEach(k=>$(k).onchange=save);
+
+function nCr(n,r){if(r<0||r>n)return 0;let x=1;for(let i=0;i<r;i++)x=x*(n-i)/(i+1);return Math.round(x)}
+function passes(c,lvl){
+  if(lvl>=3)return true;
+  const sum=c.reduce((a,b)=>a+b,0),odd=c.filter(n=>n%2).length,low=c.filter(n=>n<=22).length;
+  if(lvl<=1&&(sum<100||sum>175))return false;
+  if(lvl===2&&(sum<80||sum>200))return false;
+  if(lvl===0&&(odd<2||odd>4||low<2||low>4))return false;
+  if(lvl===1&&(odd<1||odd>5||low<1||low>5))return false;
+  let run=1;for(let i=1;i<6;i++){run=c[i]===c[i-1]+1?run+1:1;if(run>=3&&lvl<=1)return false}
+  if(lvl===0){const dec={},end={};for(const n of c){const d=Math.floor((n-1)/10);dec[d]=(dec[d]||0)+1;end[n%10]=(end[n%10]||0)+1}
+    if(Math.max(...Object.values(dec))>=4||Math.max(...Object.values(end))>=4)return false}
+  return true;
+}
+function pick(pool,k,useF){
+  const a=pool.slice(),out=[];
+  for(let j=0;j<k;j++){
+    const w=a.map(n=>useF?FREQ[n-1]**3:1),t=w.reduce((x,y)=>x+y,0);
+    let r=Math.random()*t,i=0;while(i<a.length-1&&(r-=w[i])>0)i++;
+    out.push(a.splice(i,1)[0]);
+  }
+  return out;
+}
+function generate(auto){
+  const want=auto?auto:clampC($('count').value);if(!auto)$('count').value=want;
+  const useF=auto||$('oFreq').checked,useFilt=auto||$('oFilt').checked,useDiv=auto||$('oDiv').checked;
+  const fixed=auto?[]:[...fx].sort((a,b)=>a-b),pool=[];for(let n=1;n<=45;n++)if(auto||(!ex.has(n)&&!fx.has(n)))pool.push(n);
+  const need=6-fixed.length;
+  if(pool.length<need){$('msg').textContent=`사용 가능한 번호가 ${pool.length+fixed.length}개라 6개 조합을 만들 수 없습니다. 제외수를 줄여 주세요.`;return}
+  const possible=nCr(pool.length,need),target=Math.min(want,possible);
+  const keys=new Set(),res=[];let lvl=useFilt?0:3,div=useDiv,tries=0,notes=[];
+  while(res.length<target){
+    tries++;
+    if(tries%4000===0){if(div&&lvl<3&&tries>=8000){div=false;notes.push('겹침 제한을 일부 풀었습니다')}else if(lvl<3){lvl++;notes.push('패턴 필터를 단계적으로 완화했습니다')}}
+    if(tries>200000)break;
+    const c=fixed.concat(pick(pool,need,useF)).sort((a,b)=>a-b),key=c.join('-');
+    if(keys.has(key)||!passes(c,lvl))continue;
+    if(div&&res.some(r=>r.filter(n=>c.includes(n)).length>=4+Math.max(0,fixed.length-3)))continue;
+    keys.add(key);res.push(c);
+  }
+  last=res;render(res,auto?new Set():fx);
+  let m=auto?`자동 생성: 1~45 전체에서 ${res.length}개 조합을 만들었습니다.`:`${res.length}개 조합을 만들었습니다.`;
+  if(target<want)m+=` 남은 번호로 만들 수 있는 조합이 ${possible}개뿐이라 그만큼만 만들었습니다.`;
+  if(notes.length)m+=' 조건이 빡빡해서 '+[...new Set(notes)].join(', ')+'.';
+  $('msg').textContent=m;
+}
+function render(res,fs){
+  $('resTitle').textContent=`생성된 조합 ${res.length}개`;
+  $('out').innerHTML=`<ol class="res">${res.map((c,i)=>{const s=c.reduce((a,b)=>a+b,0),o=c.filter(n=>n%2).length,l=c.filter(n=>n<=22).length;
+    return `<li><span class="idx">${String.fromCharCode(65+(i%26))}${i>=26?Math.floor(i/26):''}</span><div class="balls">${c.map(n=>`<span class="ball${fs.has(n)?' fx':''}" style="--c:${col(n)}">${n}</span>`).join('')}</div><div class="meta"><span>합계 ${s}</span><span>홀짝 ${o}:${6-o}</span><span>저고 ${l}:${6-l}</span></div></li>`}).join('')}</ol>`;
+}
+$('go').onclick=()=>generate();
+document.querySelectorAll('.autob').forEach(b=>b.onclick=()=>{generate(+b.dataset.a);$('out').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});
+$('copy').onclick=async()=>{if(!last.length){$('msg').textContent='먼저 조합을 생성해 주세요.';return}
+  const txt=last.map((c,i)=>`${i+1}. ${c.join(', ')}`).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('msg').textContent='전체 조합을 복사했습니다.'}catch(e){$('msg').textContent='복사가 막혀 있어요. 결과를 길게 눌러 직접 복사해 주세요.'}};
+paint();
+}
+</script>
+</body>
+</html>
