@@ -204,7 +204,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <button class="btn" id="manBtn">번호 직접 입력</button>
       <input type="file" id="imgFile" accept="image/*" hidden>
     </div>
-    <p class="hint" style="margin:8px 0 0">사진에 QR코드가 보이면 회차와 번호를 그대로 읽고, 없으면 글자 인식으로 번호를 찾습니다. 저장 전에 직접 확인하고 고칠 수 있어요.</p>
+    <p class="hint" style="margin:8px 0 0">종이 용지 사진이나 동행복권 앱·사이트의 ‘티켓 보기’ 화면 캡처를 올려 주세요. QR코드가 보이면 그대로 읽고, 없으면 글자 인식으로 회차와 번호를 찾습니다. 저장 전에 직접 확인하고 고칠 수 있어요.</p>
     <p class="msg" id="smsg" role="status"></p>
   </div>
   <div class="draws" id="draws"></div>
@@ -465,7 +465,7 @@ function renderDraws(){
       win=`<div class="winrow"><span>당첨번호${r.m?' (직접 입력)':''}</span><div class="balls">${r.n.map(n=>ball(n,'s')).join('')}<span class="plus">+</span>${ball(r.b,'s')}</div></div>`;
     }else{head=done?`<span class="tag">결과 대기</span>`:`<span class="tag ok">추첨 전</span>`;
       if(done)win=`<div class="winrow"><label for="w${no}">당첨번호를 못 불러왔다면 직접 입력 (6개 + 보너스)</label><input class="inp" id="w${no}" inputmode="numeric" placeholder="예: 1 5 12 23 34 45 7" style="flex:1;min-width:180px"><button class="btn sm" data-win="${no}">입력</button></div>`}
-    return `<article class="draw"><div class="draw-h"><h3>${no}회<small>${drawDate(no)} 추첨 · ${picks.length}게임</small></h3><div class="row">${head}<button class="btn sm" data-del="${no}">${armed===no?'한 번 더 누르면 삭제':'회차 삭제'}</button></div></div>${win}
+    return `<article class="draw" id="draw${no}"><div class="draw-h"><h3>${no}회<small>${drawDate(no)} 추첨 · ${picks.length}게임</small></h3><div class="row">${head}<button class="btn sm" data-del="${no}">${armed===no?'한 번 더 누르면 삭제':'회차 삭제'}</button></div></div>${win}
       ${picks.map((p,i)=>{let lab='',cls=n=>'s';if(r){const k=rankOf(p.n,r);lab=`<span class="tag ${k.rk?'win':''}">${k.rk?RK[k.rk]:k.m+'개 일치'}</span>`;cls=n=>r.n.includes(n)?'s':(n===r.b&&k.m===5?'s bn':'s miss')}
         return `<div class="pick"><div class="balls">${p.n.map(n=>ball(n,cls(n))).join('')}</div><div class="r">${lab}<span class="tag">${SRC[p.s]||'직접'}</span><button class="x" aria-label="이 조합 삭제" data-rm="${no}:${i}">×</button></div></div>`}).join('')}</article>`;
   }).join('');
@@ -515,21 +515,48 @@ function parseQR(txt){
   const games=[];for(const g of m[2].match(/[a-z]\d{12}/gi)){const a=g.slice(1).match(/\d\d/g).map(Number);if(validGame(a))games.push(a.sort((x,y)=>x-y))}
   return games.length?{no:+m[1],games}:null;
 }
+function drawFromDate(y,m,d){const t=Date.UTC(y,m-1,d,11,35),k=(t-DRAW1)/WEEK;return Number.isInteger(Math.round(k*1e6)/1e6)?Math.round(k)+1:null}
 function parseOCR(text){
-  const lines=text.split(/\n+/),games=[];
-  const tagged=lines.filter(l=>/^\s*[A-E][\s.:|)]/.test(l));
-  for(const l of (tagged.length?tagged:lines)){
-    const toks=(l.match(/\b\d{1,2}\b/g)||[]).map(Number).filter(n=>n>=1&&n<=45);
-    if(toks.length<6)continue;
-    const a=[...new Set(toks.slice(-6))];if(validGame(a))games.push(a.sort((x,y)=>x-y));
+  const lines=text.split(/\n+/).map(l=>l.trim()).filter(Boolean),games=[];
+  const tagged=lines.filter(l=>/^[A-E]/.test(l));
+  for(const l of (tagged.length>=1?tagged:lines)){
+    // 괄호·기호가 붙은 조각(예: "(낙첨)" 오인식)은 빼고, 숫자만으로 된 낱말만 번호로 본다
+    const ok=l.split(/\s+/).map(w=>w.replace(/^['‘’`.,:;|]+|['‘’`.,:;|]+$/g,'')).filter(w=>/^\d{1,2}$/.test(w)).map(Number).filter(n=>n>=1&&n<=45);
+    if(ok.length<6)continue;
+    const a=ok.slice(-6);if(validGame(a))games.push(a.sort((x,y)=>x-y));
   }
-  let no=null;const mm=text.match(/(\d{4})\s*회/)||text.match(/제\s*(\d{3,4})/);if(mm)no=+mm[1];
+  // 회차: "1254회" / 4자리 숫자만 있는 줄 / 토요일 날짜(추첨일)
+  let no=null;const maxNo=nextDraw()+1;
+  const mm=text.match(/(\d{3,4})\s*회/);if(mm&&+mm[1]<=maxNo)no=+mm[1];
+  if(!no)for(const l of lines){const m=l.match(/^\D{0,3}(\d{4,5})\D{0,3}$/);if(!m)continue;const v=+m[1].slice(0,4);if(v>1000&&v<=maxNo){no=v;break}} // "1254회"가 "12542]"처럼 읽혀도 앞 4자리
+  if(!no)for(const m of text.matchAll(/(20\d\d)\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})/g)){const n=drawFromDate(+m[1],+m[2],+m[3]);if(n&&n<=maxNo){no=n;break}}
   return{no,games};
 }
+// 색 원 안의 흰 숫자(당첨 표시)를 검은 글자로 바꾸고 흑백으로 만든다
+function binarize(c){
+  const g=c.getContext('2d'),W=c.width,H=c.height,im=g.getImageData(0,0,W,H),d=im.data,N=W*H;
+  const dark=new Uint8Array(N),lum=new Uint8Array(N);
+  for(let i=0;i<N;i++){const L=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];lum[i]=L;dark[i]=L<160?1:0}
+  const lab=new Int32Array(N),stack=new Int32Array(N),flip=[];let id=0;
+  for(let i=0;i<N;i++){if(!dark[i]||lab[i])continue;id++;let sp=0,cnt=0,x0=W,x1=0,y0=H,y1=0;stack[sp++]=i;lab[i]=id;
+    while(sp){const j=stack[--sp],x=j%W,y=(j-x)/W;cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      if(x>0&&dark[j-1]&&!lab[j-1]){lab[j-1]=id;stack[sp++]=j-1}if(x<W-1&&dark[j+1]&&!lab[j+1]){lab[j+1]=id;stack[sp++]=j+1}
+      if(y>0&&dark[j-W]&&!lab[j-W]){lab[j-W]=id;stack[sp++]=j-W}if(y<H-1&&dark[j+W]&&!lab[j+W]){lab[j+W]=id;stack[sp++]=j+W}}
+    const w=x1-x0+1,h=y1-y0+1;
+    if(w>W*.05&&h>W*.05&&w<W*.25&&w/h>.75&&w/h<1.33&&cnt/(w*h)>.55)flip.push([x0,y0,x1,y1])}
+  // 원 안: 배경색보다 훨씬 어두운 글자는 그대로 글자, 배경보다 밝은 글자(흰 글씨)도 글자로 본다
+  for(const[x0,y0,x1,y1]of flip){const cx=(x0+x1)/2,cy=(y0+y1)/2,r=(x1-x0)/2*.97,hist=new Uint32Array(256);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if((x-cx)**2+(y-cy)**2<=r*r*.8)hist[lum[y*W+x]]++;
+    let bg=0;for(let v=1;v<256;v++)if(hist[v]>hist[bg])bg=v;
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const j=y*W+x;dark[j]=(x-cx)**2+(y-cy)**2<=r*r&&Math.abs(lum[j]-bg)>Math.max(45,bg*.5)?1:0}}
+  for(let i=0;i<N;i++){const v=dark[i]?0:255;d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255}
+  g.putImageData(im,0,0);return c;
+}
 const loadScript=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('load'));document.head.appendChild(s)});
-async function toCanvas(file,max){
+async function toCanvas(file,max,min){
   const img=await createImageBitmap(file);
-  const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  let k=Math.min(1,max/Math.max(img.width,img.height));if(min&&img.width*k<min)k=Math.min(min/img.width,max/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');
   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
 }
 async function scanQR(file){
@@ -542,16 +569,29 @@ async function scanQR(file){
   }
   return null;
 }
+const TESS='https://cdn.jsdelivr.net/npm/';
 async function ocr(file,prog){
-  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
-  const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')prog(`글자 인식 중… ${Math.round(m.progress*100)}%`)}});
-  await w.setParameters({tessedit_char_whitelist:'ABCDE0123456789 '});
-  const c=await toCanvas(file,2000),r=await w.recognize(c);await w.terminate();
-  return parseOCR(r.data.text||'');
+  prog('글자 인식 도구를 불러오는 중… (처음 한 번은 몇 초 걸려요)');
+  await loadScript(TESS+'tesseract.js@5.1.1/dist/tesseract.min.js');
+  const w=await Tesseract.createWorker('eng',1,{workerPath:TESS+'tesseract.js@5.1.1/dist/worker.min.js',corePath:TESS+'tesseract.js-core@5.1.1',langPath:TESS+'@tesseract.js-data/eng/4.0.0_best_int',
+    logger:m=>{if(m.status==='recognizing text')prog(`글자 인식 중… ${Math.round(m.progress*100)}%`)}});
+  await w.setParameters({tessedit_pageseg_mode:'6'});
+  let best=parseOCR((await w.recognize(binarize(await toCanvas(file,2400,1200)))).data.text||'');
+  if(best.games.length<5){ // 사진처럼 조명이 고르지 않으면 원본으로도 한 번 더
+    const o=parseOCR((await w.recognize(await toCanvas(file,2400,1200))).data.text||'');
+    if(o.games.length>best.games.length)best={no:best.no||o.no,games:o.games};
+  }
+  await w.terminate();return best;
 }
 function gameRow(v=''){const d=document.createElement('div');d.className='game';d.innerHTML=`<b></b><input class="inp" inputmode="numeric" placeholder="예: 3 11 19 27 35 42" value="${esc(v)}" aria-label="번호 6개"><button type="button" class="x" aria-label="줄 삭제">×</button>`;return d}
 function relabel(){$('games').querySelectorAll('.game b').forEach((b,i)=>b.textContent=String.fromCharCode(65+i%26))}
 let dlgSrc='man';
+function resultNote(no,games){
+  const r=RES[no];if(!r||!games||!games.length)return'';
+  const RK=['','1등','2등','3등','4등','5등'],ks=games.map((g,i)=>[String.fromCharCode(65+i),rankOf(g,r)]);
+  const won=ks.filter(([,k])=>k.rk),hit=ks.filter(([,k])=>k.m&&!k.rk);
+  return ` ${no}회 결과: `+(won.length?won.map(([L,k])=>`${L} ${RK[k.rk]}`).join(', ')+' 당첨!':'모두 낙첨')+(hit.length?` (${hit.map(([L,k])=>`${L} ${k.m}개`).join(', ')} 일치)`:'')+'.';
+}
 function openDlg(opt){
   dlgSrc=opt.src;$('dlgTitle').textContent=opt.title;$('dlgProg').textContent=opt.prog||'';
   $('dlgImg').hidden=!opt.img;if(opt.img)$('dlgImg').src=opt.img;
@@ -573,6 +613,7 @@ $('dlgSave').onclick=()=>{
   const k=addPicks(no,list,dlgSrc);$('dlg').close();
   $('smsg').textContent=k?`${no}회에 ${k}게임을 저장했습니다.`:'이미 저장된 조합이에요.';
   fetchRes(false);refreshAll();
+  const card=$('draw'+no);if(card)card.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
 };
 $('manBtn').onclick=()=>openDlg({src:'man',title:'번호 직접 입력'});
 $('imgBtn').onclick=()=>$('imgFile').click();
@@ -583,10 +624,10 @@ $('imgFile').onchange=async()=>{
   const setP=t=>$('dlgProg').textContent=t;
   try{
     const q=await scanQR(f);
-    if(q){openDlg({src:'qr',title:'용지 사진 등록',img:url,no:q.no,games:q.games,prog:`QR코드에서 ${q.no}회 ${q.games.length}게임을 읽었어요. 확인 후 저장을 눌러 주세요.`});return}
+    if(q){openDlg({src:'qr',title:'용지 사진 등록',img:url,no:q.no,games:q.games,prog:`QR코드에서 ${q.no}회 ${q.games.length}게임을 읽었어요.${resultNote(q.no,q.games)} 확인 후 저장을 눌러 주세요.`});return}
     setP('QR코드를 못 찾아서 글자 인식으로 시도합니다…');
     const o=await ocr(f,setP);
-    openDlg({src:'ocr',title:'용지 사진 등록',img:url,no:o.no,games:o.games,prog:o.games.length?`글자 인식으로 ${o.games.length}게임을 찾았어요. 사진과 비교해서 틀린 번호는 고쳐 주세요.`:'번호를 찾지 못했어요. 사진을 보며 직접 입력해 주세요.'});
+    openDlg({src:'ocr',title:'용지 사진 등록',img:url,no:o.no,games:o.games,prog:o.games.length?`글자 인식으로 ${o.no?o.no+'회 ':''}${o.games.length}게임을 찾았어요.${resultNote(o.no,o.games)} 사진과 비교해서 틀린 번호나 회차는 고쳐 주세요.`:'번호를 찾지 못했어요. 사진을 보며 직접 입력해 주세요.'});
   }catch(e){setP('사진 인식 도구를 불러오지 못했어요. 사진을 보며 직접 입력해 주세요.')}
 };
 
