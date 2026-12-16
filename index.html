@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>로또 조합 생성기</title>
+<meta name="claude:search" content="로또 6/45 번호 조합 생성기. 45칸 번호판에서 제외수와 고정수를 고르고 출현 빈도와 패턴 필터로 조합을 만들며, 회차별로 조합을 저장하고 용지 사진(QR) 등록, 당첨 결과 분석을 할 수 있습니다. 분홍빨강 로또 용지와 컬러 공 모양.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -450,6 +451,7 @@ function fillTarget(){
 }
 $('target').onchange=()=>render(last,lastFs);
 
+let armed=0,armT;
 function renderDraws(){
   const nos=Object.keys(SAVED).map(Number).filter(n=>SAVED[n]&&SAVED[n].length).sort((a,b)=>b-a);
   if(!nos.length){$('draws').innerHTML='<div class="empty">저장한 조합이 없습니다. 생성 결과의 저장 버튼이나 용지 사진 등록을 이용해 주세요.</div>';return}
@@ -461,8 +463,9 @@ function renderDraws(){
       const ks=picks.map(p=>rankOf(p.n,r)),best=ks.filter(k=>k.rk).sort((a,b)=>a.rk-b.rk)[0];
       head=best?`<span class="tag win">${RK[best.rk]} 당첨</span>`:`<span class="tag">당첨 없음</span>`;
       win=`<div class="winrow"><span>당첨번호${r.m?' (직접 입력)':''}</span><div class="balls">${r.n.map(n=>ball(n,'s')).join('')}<span class="plus">+</span>${ball(r.b,'s')}</div></div>`;
-    }else head=done?`<span class="tag">결과 대기</span> <button class="btn sm" data-win="${no}">당첨번호 직접 입력</button>`:`<span class="tag ok">추첨 전</span>`;
-    return `<article class="draw"><div class="draw-h"><h3>${no}회<small>${drawDate(no)} 추첨 · ${picks.length}게임</small></h3><div class="row">${head}<button class="btn sm" data-del="${no}">회차 삭제</button></div></div>${win}
+    }else{head=done?`<span class="tag">결과 대기</span>`:`<span class="tag ok">추첨 전</span>`;
+      if(done)win=`<div class="winrow"><label for="w${no}">당첨번호를 못 불러왔다면 직접 입력 (6개 + 보너스)</label><input class="inp" id="w${no}" inputmode="numeric" placeholder="예: 1 5 12 23 34 45 7" style="flex:1;min-width:180px"><button class="btn sm" data-win="${no}">입력</button></div>`}
+    return `<article class="draw"><div class="draw-h"><h3>${no}회<small>${drawDate(no)} 추첨 · ${picks.length}게임</small></h3><div class="row">${head}<button class="btn sm" data-del="${no}">${armed===no?'한 번 더 누르면 삭제':'회차 삭제'}</button></div></div>${win}
       ${picks.map((p,i)=>{let lab='',cls=n=>'s';if(r){const k=rankOf(p.n,r);lab=`<span class="tag ${k.rk?'win':''}">${k.rk?RK[k.rk]:k.m+'개 일치'}</span>`;cls=n=>r.n.includes(n)?'s':(n===r.b&&k.m===5?'s bn':'s miss')}
         return `<div class="pick"><div class="balls">${p.n.map(n=>ball(n,cls(n))).join('')}</div><div class="r">${lab}<span class="tag">${SRC[p.s]||'직접'}</span><button class="x" aria-label="이 조합 삭제" data-rm="${no}:${i}">×</button></div></div>`}).join('')}</article>`;
   }).join('');
@@ -470,10 +473,10 @@ function renderDraws(){
 $('draws').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.rm){const[no,i]=t.dataset.rm.split(':').map(Number);SAVED[no].splice(i,1);if(!SAVED[no].length)delete SAVED[no];saveSaved();refreshAll()}
-  else if(t.dataset.del){const no=+t.dataset.del;if(confirm(`${no}회 저장 조합 ${SAVED[no].length}개를 모두 지울까요?`)){delete SAVED[no];saveSaved();refreshAll()}}
-  else if(t.dataset.win){const no=+t.dataset.win,v=prompt(`${no}회 당첨번호 6개와 보너스 번호를 차례로 입력해 주세요 (예: 1 5 12 23 34 45 7)`);if(!v)return;
-    const a=parseNums(v);if(a.length!==7||new Set(a).size!==7){alert('1~45 사이 서로 다른 번호 7개(보너스 포함)를 입력해 주세요.');return}
-    RES[no]={n:a.slice(0,6).sort((x,y)=>x-y),b:a[6],m:1};store('lotto645_res',RES);refreshAll()}
+  else if(t.dataset.del){const no=+t.dataset.del;if(armed===no){armed=0;delete SAVED[no];saveSaved();$('smsg').textContent=`${no}회 저장 조합을 지웠습니다.`}else{armed=no;clearTimeout(armT);armT=setTimeout(()=>{armed=0;renderDraws()},4000)}refreshAll()}
+  else if(t.dataset.win){const no=+t.dataset.win,a=parseNums($('w'+no).value);
+    if(a.length!==7||new Set(a).size!==7){$('smsg').textContent='1~45 사이 서로 다른 번호 7개(마지막이 보너스)를 입력해 주세요.';return}
+    RES[no]={n:a.slice(0,6).sort((x,y)=>x-y),b:a[6],m:1};store('lotto645_res',RES);$('smsg').textContent=`${no}회 당첨번호를 입력했습니다.`;refreshAll()}
 });
 
 function renderAna(){
@@ -589,7 +592,8 @@ $('imgFile').onchange=async()=>{
 
 /* ---------- 백업 ---------- */
 $('expBtn').onclick=()=>{const b=new Blob([JSON.stringify({v:1,saved:SAVED,manualRes:Object.fromEntries(Object.entries(RES).filter(([,r])=>r.m))},null,1)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`lotto-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()};
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);const d=new Date();a.download=`lotto-backup-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`;a.click();
+  $('smsg').textContent='백업 파일을 내려받았습니다. 다운로드가 막힌 화면이면 공유 주소(GitHub Pages)에서 받아 주세요.'};
 $('impBtn').onclick=()=>$('impFile').click();
 $('impFile').onchange=async()=>{const f=$('impFile').files[0];$('impFile').value='';if(!f)return;
   try{const d=JSON.parse(await f.text());let k=0;
