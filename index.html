@@ -329,11 +329,16 @@ function applyRes(){
 }
 async function fetchRes(force){
   const pendingPast=Object.keys(SAVED).some(no=>drawTime(+no)+36e5<Date.now()&&!RES[no]);
-  if(!force&&Date.now()-resAt<6*36e5&&!pendingPast)return;
+  const latestMissing=!RES[nextDraw()-1];
+  if(!force&&Date.now()-resAt<6*36e5&&!pendingPast&&!latestMissing)return;
   try{
+    // 1) 이 사이트에 함께 올린 results.json (매주 일요일 갱신) 2) 공개 데이터
+    let got=0;
+    try{const r=await fetch('results.json',{cache:'no-store'});if(r.ok){const m=await r.json();for(const[no,a]of Object.entries(m))if(Array.isArray(a)&&a.length===7&&(!RES[no]||RES[no].m)){RES[no]={n:a.slice(0,6).map(Number).sort((x,y)=>x-y),b:+a[6]};got++}}}catch(e){}
     let all=null;
     for(const u of DATA_URLS){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){all=await r.json();break}}catch(e){}}
-    if(!Array.isArray(all))throw 0;
+    if(!Array.isArray(all)&&!got)throw 0;
+    all=all||[];
     all.forEach(d=>{if(d&&d.draw_no&&Array.isArray(d.numbers)&&d.numbers.length===6)RES[d.draw_no]={n:d.numbers.map(Number).sort((a,b)=>a-b),b:+d.bonus_no}});
     resAt=Date.now();store('lotto645_res',RES);store('lotto645_res_at',resAt);
     if(force)$('smsg').textContent='최신 당첨번호를 불러왔습니다.';
