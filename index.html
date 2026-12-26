@@ -97,6 +97,7 @@ select,.inp{font:inherit;font-size:15px;min-height:40px;border:1.5px solid var(-
 .x{font:inherit;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;font-size:16px;line-height:1}
 .sum{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:14px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1.5px solid var(--line);margin-bottom:8px}
 .sum b{color:var(--acc)}
+.chipn{display:grid;justify-items:center;gap:2px}.chipn em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:var(--card);border-radius:14px;padding:12px 14px}
 .kpi b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
@@ -230,9 +231,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 <section class="band" style="padding-top:0">
   <h2 class="sec-title">당첨 결과 분석</h2>
-  <p class="sub" style="margin-bottom:12px">추첨이 끝난 회차의 저장 조합만 집계합니다.</p>
+  <p class="sub" style="margin-bottom:12px">추첨이 끝난 회차의 저장 조합을 분석하고, 다음 생성에 반영할지 고릅니다.</p>
+  <div class="box" style="margin-bottom:12px" id="anaBox" hidden><div class="row"><label for="anaSel" style="font-weight:700">분석할 회차</label><select id="anaSel"></select></div>
+    <p class="hint" style="margin:8px 0 0">회차를 고르면 저장한 조합, 당첨 결과, 학습 반영 시 달라지는 점을 보여 주고 반영 여부를 고를 수 있어요.</p></div>
   <div id="ana"><div class="empty">아직 추첨이 끝난 저장 조합이 없습니다.</div></div>
-  <p class="note" style="margin-top:22px">꼭 알아 두세요: 로또 6/45는 매 회 독립적인 무작위 추첨이라 어떤 6개 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 빈도 가중치, 패턴 필터, 내 결과 학습은 과거 결과에서 보인 모양을 따르는 통계적 참고 방법일 뿐, 실제 당첨 확률을 높이지는 않습니다. 다만 남들이 잘 고르는 생일 번호(1~31)나 연번에 몰리지 않게 하면, 당첨될 경우 나눠 갖는 사람이 적을 가능성은 있습니다. 저장한 조합은 이 브라우저에만 보관되니, 기기를 바꿀 땐 백업 파일을 받아 두세요. <span id="srcTxt">출현 횟수 출처: 로또타파 번호별 통계(1~1252회) + 1253회 당첨번호.</span></p>
+  <p class="note" style="margin-top:22px">꼭 알아 두세요: 로또 6/45는 매 회 독립적인 무작위 추첨이라 어떤 6개 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 빈도 가중치, 패턴 필터, 내 결과 학습은 과거 결과에서 보인 모양을 따르는 통계적 참고 방법일 뿐, 실제 당첨 확률을 높이지는 않습니다. 다만 남들이 잘 고르는 생일 번호(1~31)나 연번에 몰리지 않게 하면, 당첨될 경우 나눠 갖는 사람이 적을 가능성은 있습니다. 웹 주소(GitHub Pages·Railway)에서 저장한 조합은 그 브라우저에만 보관되니, 기기를 바꿀 땐 백업 파일을 받아 두세요. Claude 앱 화면에서는 Claude 계정에 보관됩니다. <span id="srcTxt">출현 횟수 출처: 로또타파 번호별 통계(1~1252회) + 1253회 당첨번호.</span></p>
 </section>
 
 <dialog id="dlg"><form class="dlg" method="dialog" id="dlgForm">
@@ -295,7 +298,8 @@ async function initDb(){
     if(id){
       const snap=await db.collection(`data/users/${id}`).get();
       if(!snap.metadata||!snap.metadata.fromCache||snap.docs.length){
-        const remote={};snap.docs.forEach(d=>{const p=(d.data()||{}).p;if(Array.isArray(p))remote[d.id]=p.filter(x=>x&&Array.isArray(x.n)&&validGame(x.n))});
+        const remote={};snap.docs.forEach(d=>{const v=d.data()||{};if(d.id==='learn'){if(v.d&&typeof v.d==='object')LD={...v.d,...LD};return}const p=v.p;if(Array.isArray(p))remote[d.id]=p.filter(x=>x&&Array.isArray(x.n)&&validGame(x.n))});
+        store('lotto645_learnd',LD);
         // 이 기기에만 있던 조합은 올리고, 계정에 있던 조합은 내려받는다
         for(const no of new Set([...Object.keys(remote),...Object.keys(SAVED)])){
           const r=remote[no]||[],l=SAVED[no]||[],m=r.slice();
@@ -303,7 +307,7 @@ async function initDb(){
           if(m.length!==r.length)dirty.add(no);
           if(m.length)SAVED[no]=m;else delete SAVED[no];
         }
-        DB=db;UID=id;store('lotto645_saved',SAVED);pushDb();
+        DB=db;UID=id;store('lotto645_saved',SAVED);pushDb();saveLD();
         $('dbTxt').textContent='저장 조합은 Claude 계정에 보관 중이라 다른 기기에서도 이어서 볼 수 있어요.';
       }
     }else DB=db;
@@ -366,10 +370,10 @@ $('count').onchange=()=>{$('count').value=clampC($('count').value);save()};
 
 /* ---------- 분석 ---------- */
 function rankOf(c,r){const m=c.filter(x=>r.n.includes(x)).length,b=c.includes(r.b);return{m,b,rk:m===6?1:m===5&&b?2:m===5?3:m===4?4:m===3?5:0}}
-function analyze(){
+function analyze(use){
   const out={games:0,draws:0,ranks:[0,0,0,0,0,0],matchSum:0,picked:Array(45).fill(0),hit:Array(45).fill(0),missed:Array(45).fill(0),best:null,mySums:[],winSums:[],matchDist:[0,0,0,0,0,0,0]};
   for(const no of Object.keys(SAVED).map(Number).sort((a,b)=>a-b)){
-    const r=RES[no],picks=SAVED[no];if(!r||!picks||!picks.length)continue;
+    const r=RES[no],picks=SAVED[no];if(!r||!picks||!picks.length||(use&&!use(no)))continue;
     out.draws++;out.winSums.push(r.n.reduce((a,b)=>a+b,0));
     const mine=new Set();
     for(const p of picks){
@@ -383,8 +387,11 @@ function analyze(){
   return out;
 }
 /* 학습 모델: 장기 빈도 × 최근 50회 흐름 × 내 결과(적중/놓친 번호) */
-function model(){
-  const L=[0,.5,1,1.6][learnLv]||0,A=analyze();
+/* 회차별 학습 반영 선택: LD[회차]='y'(반영) | 'n'(반영 안 함) | 없음(아직 안 고름 = 반영 안 함) */
+let LD=load('lotto645_learnd',{});
+const saveLD=()=>{store('lotto645_learnd',LD);if(DB&&UID)DB.doc(`data/users/${UID}/learn`).set({d:LD}).catch(()=>{})};
+function model(ld,lv){
+  ld=ld||LD;const L=[0,.5,1,1.6][lv??learnLv]||0,A=analyze(no=>ld[no]==='y');
   const nos=Object.keys(RES).map(Number).filter(n=>!RES[n].m).sort((a,b)=>b-a);
   const rec=Array(45).fill(0),R=Math.min(50,nos.length);nos.slice(0,R).forEach(no=>RES[no].n.forEach(x=>rec[x-1]++));
   const mean=FREQ.reduce((a,b)=>a+b,0)/45,expR=R*6/45;
@@ -409,7 +416,7 @@ function renderLearn(){
   if(!M.L){$('learnInfo').innerHTML='<span class="hint" style="margin:0">학습을 끄면 장기 출현 빈도만 씁니다.</span>';return}
   const idx=M.parts.map((f,i)=>[f,i+1]),up=idx.slice().sort((a,b)=>b[0]-a[0]).slice(0,6),dn=idx.slice().sort((a,b)=>a[0]-b[0]).slice(0,6);
   const pct=f=>(f>=1?'+':'')+Math.round((f-1)*100)+'%';
-  $('learnInfo').innerHTML=`<span>반영 데이터: 최근 ${M.R}회 흐름${M.A.games?`, 내 조합 ${M.A.draws}회차 ${M.A.games}게임 분석`:', 저장된 내 결과는 아직 없음'}</span>
+  $('learnInfo').innerHTML=`<span>반영 데이터: 최근 ${M.R}회 흐름${M.A.games?`, 반영하기로 고른 ${M.A.draws}회차 ${M.A.games}게임`:', 반영하기로 고른 내 결과는 아직 없음 (아래 당첨 결과 분석에서 회차별로 고를 수 있어요)'}</span>
     <span>비중 ↑</span><div class="numlist">${up.map(([f,n])=>`<span title="${pct(f)}">${ball(n)}</span>`).join('')}</div>
     <span>비중 ↓</span><div class="numlist">${dn.map(([f,n])=>`<span title="${pct(f)}">${ball(n)}</span>`).join('')}</div>`;
 }
@@ -549,9 +556,13 @@ function renderDraws(){
     }else{head=done?`<span class="tag">결과 대기</span>`:`<span class="tag ok">추첨 전</span>`;
       if(done)win=`<div class="winrow"><label for="w${no}">당첨번호를 못 불러왔다면 직접 입력 (6개 + 보너스)</label><input class="inp" id="w${no}" inputmode="numeric" placeholder="예: 1 5 12 23 34 45 7" style="flex:1;min-width:180px"><button class="btn sm" data-win="${no}">입력</button></div>`}
     return `<article class="draw" id="draw${no}"><div class="draw-h"><h3>${no}회<small>${drawDate(no)} 추첨 · ${picks.length}게임</small></h3><div class="row">${head}<button class="btn sm" data-load="${no}">생성 칸으로 불러오기</button><button class="btn sm" data-del="${no}">${armed===no?'한 번 더 누르면 삭제':'회차 삭제'}</button></div></div>${win}${summary(no)}
-      ${picks.map((p,i)=>{let lab='',cls=n=>'s';if(r){const k=rankOf(p.n,r);lab=`<span class="tag ${k.rk?'win':''}">${k.rk?RK[k.rk]:k.m+'개 일치'}</span>`;cls=n=>r.n.includes(n)?'s':(n===r.b&&k.m===5?'s bn':'s miss')}
-        return `<div class="pick"><div class="balls">${p.n.map(n=>ball(n,cls(n))).join('')}</div><div class="r">${lab}<span class="tag">${SRC[p.s]||'직접'}</span><button class="x" aria-label="이 조합 삭제" data-rm="${no}:${i}">×</button></div></div>`}).join('')}</article>`;
+      ${pickRows(no,true)}</article>`;
   }).join('');
+}
+function pickRows(no,editable){
+  const r=RES[no],picks=SAVED[no]||[];
+  return picks.map((p,i)=>{let lab='',cls=n=>'s';if(r){const k=rankOf(p.n,r);lab=`<span class="tag ${k.rk?'win':''}">${k.rk?RK[k.rk]:k.m+'개 일치'}</span>`;cls=n=>r.n.includes(n)?'s':(n===r.b&&k.m===5?'s bn':'s miss')}
+        return `<div class="pick"><div class="balls">${p.n.map(n=>ball(n,cls(n))).join('')}</div><div class="r">${lab}<span class="tag">${SRC[p.s]||'직접'}</span>${editable?`<button class="x" aria-label="이 조합 삭제" data-rm="${no}:${i}">×</button>`:''}</div></div>`}).join('');
 }
 $('draws').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
@@ -564,13 +575,50 @@ $('draws').addEventListener('click',e=>{
     if(DB)DB.doc('manual/'+no).set({a}).catch(()=>{});$('smsg').textContent=`${no}회 당첨번호를 입력했습니다.`;refreshAll()}
 });
 
+let anaView=load('lotto645_anaview','latest');
+function learnPreview(no){
+  const lv=learnLv||2,on=model({...LD,[no]:'y'},lv).parts,off=model({...LD,[no]:'n'},lv).parts;
+  const d=on.map((v,i)=>[v/off[i]-1,i+1]).filter(x=>Math.abs(x[0])>=.005);
+  return{up:d.filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,8),dn:d.filter(x=>x[0]<0).sort((a,b)=>a[0]-b[0]).slice(0,8),lv};
+}
+function drawAna(no){
+  const r=RES[no],picks=SAVED[no],mine=new Set(),hitSet=new Set(),cnt={};
+  picks.forEach(p=>p.n.forEach(x=>{mine.add(x);cnt[x]=(cnt[x]||0)+1;if(r.n.includes(x))hitSet.add(x)}));
+  const hits=[...hitSet].sort((a,b)=>a-b),missed=r.n.filter(x=>!mine.has(x)),cold=Object.entries(cnt).filter(([x])=>!r.n.includes(+x)).sort((a,b)=>b[1]-a[1]||a[0]-b[0]).slice(0,8);
+  const P=learnPreview(no),st=LD[no],pct=v=>(v>0?'+':'')+Math.round(v*100)+'%';
+  const chips=a=>a.length?`<div class="numlist" style="margin-top:6px">${a.map(([v,n])=>`<span class="chipn">${ball(n,'s')}<em>${pct(v)}</em></span>`).join('')}</div>`:'<span class="hint">없음</span>';
+  const balls=a=>a.length?`<div class="numlist">${a.map(n=>ball(+n,'s')).join('')}</div>`:'<span class="hint">없음</span>';
+  return `<div class="draw"><div class="draw-h"><h3>${no}회 분석<small>${drawDate(no)} 추첨 · ${picks.length}게임</small></h3><span class="tag ${drawStatus(no).includes('등')?'win':''}">${drawStatus(no)}</span></div>
+    <div class="winrow"><span>당첨번호${r.m?' (직접 입력)':''}</span><div class="balls">${r.n.map(n=>ball(n,'s')).join('')}<span class="plus">+</span>${ball(r.b,'s')}</div></div>
+    ${summary(no)}${pickRows(no,false)}</div>
+  <div class="box" style="margin-top:12px"><h2>이 회차 결과를 학습에 반영하면</h2>
+    <div class="grid3" style="margin-bottom:12px">
+      <div><b>맞힌 번호</b> <span class="hint">내가 고른 번호 중 당첨번호 → 비중 올림</span>${balls(hits)}</div>
+      <div><b>놓친 당첨번호</b> <span class="hint">당첨번호인데 이 회차에 안 고른 번호 → 비중 올림</span>${balls(missed)}</div>
+      <div><b>안 나온 번호</b> <span class="hint">내가 고른 번호 중 당첨번호가 아닌 번호 → 비중 내림</span>${balls(cold.map(x=>x[0]))}</div>
+    </div>
+    <p class="hint" style="margin:0 0 6px">반영하면 다음 생성 때 번호별 비중이 이렇게 바뀝니다 (학습 강도 '${['끔','약하게','보통','강하게'][P.lv]}' 기준${learnLv?'':', 지금은 학습이 꺼져 있어 보통으로 계산'}). 작은 수는 반영 안 할 때와 비교한 변화입니다.</p>
+    <div class="grid3"><div><b>비중 ↑</b>${chips(P.up)}</div><div><b>비중 ↓</b>${chips(P.dn)}</div></div>
+    <div class="row" style="margin-top:14px" role="group" aria-label="학습 반영 선택">
+      <button class="btn ${st==='y'?'pri':''}" data-ld="y" data-no="${no}" aria-pressed="${st==='y'}">학습에 반영</button>
+      <button class="btn ${st==='n'?'pri':''}" data-ld="n" data-no="${no}" aria-pressed="${st==='n'}">반영 안 함</button>
+      <span class="hint" style="margin:0">${st==='y'?'반영 중입니다. 다음 생성부터 적용돼요.':st==='n'?'반영하지 않습니다.':'아직 고르지 않았어요. 고르기 전에는 반영되지 않아요.'}</span>
+    </div>
+    <p class="hint" style="margin:10px 0 0">추첨은 매번 독립이라 이 조정이 당첨 확률을 높이지는 않습니다. 내 결과에 맞춰 번호 구성을 바꿔 보는 참고 기능이에요.</p>
+  </div>`;
+}
 function renderAna(){
+  const nos=Object.keys(SAVED).map(Number).filter(n=>RES[n]&&SAVED[n]&&SAVED[n].length).sort((a,b)=>b-a);
+  if(!nos.length){$('anaSel').innerHTML='';$('anaBox').hidden=true;$('ana').innerHTML='<div class="empty">아직 추첨이 끝난 저장 조합이 없습니다. 조합을 저장해 두면 추첨 뒤 여기서 분석해 드려요.</div>';return}
+  $('anaBox').hidden=false;
+  if(anaView!=='all'&&anaView!=='latest'&&!nos.includes(+anaView))anaView='latest';
+  const ldTxt=n=>LD[n]==='y'?'학습 반영':LD[n]==='n'?'반영 안 함':'반영 선택 전';
+  $('anaSel').innerHTML=`<option value="latest" ${anaView==='latest'?'selected':''}>가장 최근 회차</option><option value="all" ${anaView==='all'?'selected':''}>전체 누적 (${nos.length}회차)</option>`+nos.map(n=>`<option value="${n}" ${String(n)===String(anaView)?'selected':''}>${n}회 · ${drawStatus(n)} · ${ldTxt(n)}</option>`).join('');
+  if(anaView!=='all'){$('ana').innerHTML=drawAna(anaView==='latest'?nos[0]:+anaView);return}
   const A=analyze();
-  if(!A.games){$('ana').innerHTML='<div class="empty">아직 추첨이 끝난 저장 조합이 없습니다. 조합을 저장해 두면 추첨 뒤 여기서 분석해 드려요.</div>';return}
   const avg=A.matchSum/A.games,won=A.ranks.slice(1).reduce((a,b)=>a+b,0);
   const prize=A.ranks[4]*50000+A.ranks[5]*5000;
   const mx=Math.max(...A.matchDist,1);
-  // 이론 분포 (한 게임에서 k개 맞을 확률)
   const theo=k=>nCr(6,k)*nCr(39,6-k)/8145060;
   const topPick=A.picked.map((p,i)=>[p,A.hit[i],i+1]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||b[1]-a[1]).slice(0,10);
   const topMiss=A.missed.map((m,i)=>[m,i+1]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]).slice(0,10);
@@ -586,9 +634,11 @@ function renderAna(){
     <div class="box"><h2>일치 개수 분포</h2><div class="bars">${A.matchDist.map((c,k)=>k>6?'':`<div class="bar"><span>${k}개</span><div class="t"><i style="width:${c/mx*100}%"></i></div><em>${c}게임 (기대 ${(theo(k)*A.games).toFixed(1)})</em></div>`).join('')}</div><p class="hint" style="margin:8px 0 0">괄호 안은 순수 무작위로 골랐을 때 기대되는 게임 수입니다.</p></div>
     <div class="box"><h2>내가 자주 고른 번호</h2><p class="hint" style="margin:0 0 8px">위 작은 수: 고른 횟수 / 당첨번호와 맞은 횟수</p><div class="numlist">${topPick.map(([p,h,n])=>`<span class="ball s" style="--c:${col(n)}">${n}<sup>${p}/${h}</sup></span>`).join('')}</div></div>
     <div class="box"><h2>놓친 당첨번호</h2><p class="hint" style="margin:0 0 8px">당첨번호였는데 그 회차에 하나도 안 고른 번호 (작은 수: 횟수)</p><div class="numlist">${topMiss.length?topMiss.map(([m,n])=>`<span class="ball s" style="--c:${col(n)}">${n}<sup>${m}</sup></span>`).join(''):'<span class="hint">없음</span>'}</div></div>
-    <div class="box"><h2>패턴 비교</h2><div class="stat"><span>내 조합 평균 합계</span><strong>${mean(A.mySums)}</strong></div><div class="stat"><span>해당 회차 당첨번호 평균 합계</span><strong>${mean(A.winSums)}</strong></div><p class="hint" style="margin:8px 0 0">학습을 켜면 자주 놓친 번호와 최근 흐름의 비중을 올리고, 여러 번 골랐지만 안 맞은 번호의 비중을 내립니다.</p></div>
+    <div class="box"><h2>회차별 학습 반영</h2>${nos.map(n=>`<div class="stat"><span>${n}회 · ${drawStatus(n)}</span><strong>${ldTxt(n)}</strong></div>`).join('')}<p class="hint" style="margin:8px 0 0">회차를 고르면 반영 여부를 바꿀 수 있어요. 내 조합 평균 합계 ${mean(A.mySums)}, 해당 회차 당첨번호 평균 합계 ${mean(A.winSums)}.</p></div>
   </div>`;
 }
+$('anaSel').onchange=()=>{anaView=$('anaSel').value;store('lotto645_anaview',anaView);renderAna()};
+$('ana').addEventListener('click',e=>{const b=e.target.closest('[data-ld]');if(!b)return;LD[b.dataset.no]=b.dataset.ld;saveLD();renderAna();renderLearn();renderDraws()});
 function refreshAll(){applyRes();drawBoard();fillTarget();renderDraws();renderAna();renderLearn();render(last,lastFs)}
 
 /* ---------- 이미지 / 직접 입력 ---------- */
