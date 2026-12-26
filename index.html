@@ -191,7 +191,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 <section class="band" style="padding-top:0">
   <div class="res-head"><h2 id="resTitle">생성된 조합</h2>
-    <div class="tools" style="margin:0"><button class="btn" id="copy">전체 복사</button><button class="btn pri" id="saveAll">전체 저장</button></div></div>
+    <div class="tools" style="margin:0"><button class="btn" id="copy">전체 복사</button><label for="target2" style="font-weight:700;font-size:14px">저장할 회차</label><select id="target2"></select><button class="btn pri" id="saveAll">전체 저장</button></div></div>
   <div id="out"><div class="empty">아직 생성된 조합이 없습니다. 위에서 생성하기를 눌러 주세요.</div></div>
 </section>
 
@@ -467,10 +467,10 @@ const isSaved=(no,c)=>(SAVED[no]||[]).some(p=>p.n.join()===c.join());
 function render(res,fs){
   const no=+$('target').value;
   $('resTitle').textContent=`생성된 조합 ${res.length}개`;
-  $('saveAll').textContent=`전체 저장 (${no}회)`;
+  $('saveAll').textContent=`${no}회에 전체 저장`;
   if(!res.length){$('out').innerHTML='<div class="empty">아직 생성된 조합이 없습니다. 위에서 생성하기를 눌러 주세요.</div>';return}
   $('out').innerHTML=`<ol class="res">${res.map((c,i)=>{const s=c.reduce((a,b)=>a+b,0),o=c.filter(n=>n%2).length,l=c.filter(n=>n<=22).length,sv=isSaved(no,c);
-    return `<li><span class="idx">${String.fromCharCode(65+(i%26))}${i>=26?Math.floor(i/26):''}</span><div class="balls">${c.map(n=>ball(n,fs&&fs.has(n)?'fx':'')).join('')}</div><button class="sv" data-i="${i}" ${sv?'disabled':''}>${sv?'저장됨':'저장'}</button><div class="meta"><span>합계 ${s}</span><span>홀짝 ${o}:${6-o}</span><span>저고 ${l}:${6-l}</span></div></li>`}).join('')}</ol>`;
+    return `<li><span class="idx">${String.fromCharCode(65+(i%26))}${i>=26?Math.floor(i/26):''}</span><div class="balls">${c.map(n=>ball(n,fs&&fs.has(n)?'fx':'')).join('')}</div><button class="sv" data-i="${i}" ${sv?'disabled':''}>${sv?`${no}회 저장됨`:`${no}회에 저장`}</button><div class="meta"><span>합계 ${s}</span><span>홀짝 ${o}:${6-o}</span><span>저고 ${l}:${6-l}</span></div></li>`}).join('')}</ol>`;
 }
 let lastFs=new Set();
 $('go').onclick=()=>{lastFs=new Set(fx);generate()};
@@ -497,13 +497,14 @@ function fillTarget(){
   const nd=nextDraw(),cur=+$('target').value||nd,set=new Set([nd,nd+1,...Object.keys(SAVED).map(Number)]);
   for(let i=1;i<=4;i++)set.add(nd-i);
   const opts=[...set].filter(n=>n>0).sort((a,b)=>b-a);
-  $('target').innerHTML=opts.map(n=>`<option value="${n}" ${n===cur?'selected':''}>${n}회 (${drawDate(n)}${n===nd?', 이번 주':''})</option>`).join('');
+  $('target').innerHTML=$('target2').innerHTML=opts.map(n=>`<option value="${n}" ${n===cur?'selected':''}>${n}회 (${drawDate(n)}${n===nd?', 이번 주':Date.now()>drawTime(n)?', 추첨 끝':''})</option>`).join('');
 }
-$('target').onchange=()=>render(last,lastFs);
+$('target').onchange=()=>{$('target2').value=$('target').value;render(last,lastFs)};
+$('target2').onchange=()=>{$('target').value=$('target2').value;render(last,lastFs)};
 function loadToGen(no){
   if(!SAVED[no])return;
   last=SAVED[no].map(p=>p.n.slice());lastFs=new Set();
-  const o=[...$('target').options].find(x=>+x.value===no);if(o)$('target').value=no;
+  const o=[...$('target').options].find(x=>+x.value===no);if(o)$('target').value=$('target2').value=no;
   render(last,lastFs);$('resTitle').textContent=`${no}회에 저장한 조합 ${last.length}개`;
   $('msg').textContent=`${no}회 저장 조합 ${last.length}개를 불러왔습니다.`;
   $('out').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
